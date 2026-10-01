@@ -19,12 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,9 +41,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AuzudexApp() {
     val navController = rememberNavController()
+    val context = LocalContext.current
 
-    // Liste des artistes capturés stockée en mémoire vive (pas de Room pour l'instant)
-    val pokedexArtistes = remember { mutableStateListOf<Artiste>() }
+    val database = remember { AppDatabase.getInstance(context) }
+    val scope = rememberCoroutineScope()
+
+    val pokedexArtistes by database.artisteDao().observerTousLesArtistes().collectAsState(initial = emptyList())
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -66,8 +71,8 @@ fun AuzudexApp() {
                             navController.navigate("festival_detail/$festivalId")
                         },
                         onAjouterAuPokedex = { artiste ->
-                            if (!pokedexArtistes.any { it.id == artiste.id }) {
-                                pokedexArtistes.add(artiste)
+                            scope.launch{
+                                database.artisteDao().insererArtiste(artiste)
                             }
                         }
                     )
@@ -77,6 +82,11 @@ fun AuzudexApp() {
                 composable("auzudex") {
                     EcranAuzudex(
                         artistes = pokedexArtistes,
+                        onSupprimerArtiste = { artiste ->
+                            scope.launch {
+                                database.artisteDao().supprimerArtiste(artiste)
+                            }
+                        },
                         onRetour = { navController.popBackStack() }
                     )
                 }
@@ -446,6 +456,7 @@ fun ElementResultat(
 @Composable
 fun EcranAuzudex(
     artistes: List<Artiste>,
+    onSupprimerArtiste: (Artiste) -> Unit,
     onRetour: () -> Unit
 ) {
     Column(
