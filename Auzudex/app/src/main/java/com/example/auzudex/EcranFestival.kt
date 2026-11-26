@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.*
@@ -23,7 +24,9 @@ import coil.compose.AsyncImage
 @Composable
 fun EcranFestivals(
     onSelectionnerFestival: (String) -> Unit,
-    onRetour: () -> Unit
+    onNaviguerCreerFestival: () -> Unit,
+    onRetour: () -> Unit,
+    festivals: List<Festival>
 ) {
     Scaffold(
         topBar = {
@@ -36,8 +39,26 @@ fun EcranFestivals(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White)
                     }
                 },
+                actions = {
+                    IconButton(onClick = onNaviguerCreerFestival) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Ajouter une soirée",
+                            tint = Color(0xFFFF6B00)
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF09090B))
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onNaviguerCreerFestival,
+                containerColor = Color(0xFFFF6B00),
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Ajouter une soirée")
+            }
         },
         containerColor = Color(0xFF09090B)
     ) { paddingValues ->
@@ -46,17 +67,10 @@ fun EcranFestivals(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                Text(
-                    text = "Sélectionne un festival pour voir la programmation et les détails.",
-                    color = Color(0xFFA1A1AA),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            items(listeFestivalsDemo) { festival ->
+            items(festivals, key = { it.id }) { festival ->
                 CarteFestival(festival = festival, onClick = { onSelectionnerFestival(festival.id) })
             }
         }
@@ -81,12 +95,14 @@ fun CarteFestival(
                     .fillMaxWidth()
                     .height(150.dp)
             ) {
-                AsyncImage(
-                    model = festival.photoUrl,
-                    contentDescription = festival.nom,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (festival.photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = festival.photoUrl,
+                        contentDescription = festival.nom,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Surface(
                     color = Color(0xFFFF6B00),
                     shape = RoundedCornerShape(topStart = 0.dp, bottomStart = 8.dp),

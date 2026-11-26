@@ -42,7 +42,6 @@ class MainActivity : ComponentActivity() {
 fun AuzudexApp() {
     val navController = rememberNavController()
     val context = LocalContext.current
-
     val database = remember { AppDatabase.getInstance(context) }
     val scope = rememberCoroutineScope()
 
@@ -60,29 +59,28 @@ fun AuzudexApp() {
             color = Color(0xFF09090B)
         ) {
             NavHost(navController = navController, startDestination = "acceuil") {
-                // 1. Accueil
                 composable("acceuil") {
                     EcranAcceuil(
                         pokedexActuel = pokedexArtistes,
                         onNaviguerAuzudex = { navController.navigate("auzudex") },
                         onNaviguerInscription = { navController.navigate("inscription") },
                         onNaviguerFestivals = { navController.navigate("festivals") },
-                        onSelectionnerFestival = { festivalId ->
+                        onNaviguerCreerFestival = { navController.navigate("creer_festival") },
+                        onSelectionnerFestival = { festivalId: String ->
                             navController.navigate("festival_detail/$festivalId")
                         },
-                        onAjouterAuPokedex = { artiste ->
-                            scope.launch{
+                        onAjouterAuPokedex = { artiste: Artiste ->
+                            scope.launch {
                                 database.artisteDao().insererArtiste(artiste)
                             }
                         }
                     )
                 }
 
-                // 2. Pokédex
                 composable("auzudex") {
                     EcranAuzudex(
                         artistes = pokedexArtistes,
-                        onSupprimerArtiste = { artiste ->
+                        onSupprimerArtiste = { artiste: Artiste ->
                             scope.launch {
                                 database.artisteDao().supprimerArtiste(artiste)
                             }
@@ -91,7 +89,6 @@ fun AuzudexApp() {
                     )
                 }
 
-                // 3. Inscription
                 composable("inscription") {
                     EcranInscription(
                         onInscriptionReussie = { navController.popBackStack() },
@@ -99,21 +96,37 @@ fun AuzudexApp() {
                     )
                 }
 
-                // 4. Liste Festivals
                 composable("festivals") {
                     EcranFestivals(
-                        onSelectionnerFestival = { festivalId ->
+                        festivals = FestivalRepository.festivals,
+                        onSelectionnerFestival = { festivalId: String ->
                             navController.navigate("festival_detail/$festivalId")
+                        },
+                        onNaviguerCreerFestival = { navController.navigate("creer_festival") },
+                        onRetour = { navController.popBackStack() }
+                    )
+                }
+
+                composable("creer_festival") {
+                    EcranCreerFestival(
+                        onFestivalCree = { nouveauFestival: Festival ->
+                            FestivalRepository.ajouterFestival(nouveauFestival)
+                            navController.popBackStack()
                         },
                         onRetour = { navController.popBackStack() }
                     )
                 }
 
-                // 5. Détail Festival
                 composable("festival_detail/{festivalId}") { backStackEntry ->
                     val festivalId = backStackEntry.arguments?.getString("festivalId")
                     EcranDetailFestival(
                         festivalId = festivalId,
+                        pokedexActuel = pokedexArtistes,
+                        onAjouterAuPokedex = { artiste: Artiste ->
+                            scope.launch {
+                                database.artisteDao().insererArtiste(artiste)
+                            }
+                        },
                         onRetour = { navController.popBackStack() }
                     )
                 }
@@ -122,26 +135,22 @@ fun AuzudexApp() {
     }
 }
 
-// -------------------------------------------------------------------------
-// 1. ÉCRAN D'ACCUEIL AVEC RECHERCHE SPOTIFY
-// -------------------------------------------------------------------------
 @Composable
 fun EcranAcceuil(
     pokedexActuel: List<Artiste>,
     onNaviguerAuzudex: () -> Unit,
     onNaviguerInscription: () -> Unit,
     onNaviguerFestivals: () -> Unit,
+    onNaviguerCreerFestival: () -> Unit,
     onSelectionnerFestival: (String) -> Unit,
     onAjouterAuPokedex: (Artiste) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var filtreSelectionne by remember { mutableStateOf("DJs") }
 
-    // États pour Spotify
     var artistesSpotify by remember { mutableStateOf<List<Artiste>>(emptyList()) }
     var chargementSpotify by remember { mutableStateOf(false) }
 
-    // Debounce : on attend 400ms après la frappe avant d'appeler Spotify
     LaunchedEffect(query, filtreSelectionne) {
         if (filtreSelectionne == "DJs" && query.isNotBlank()) {
             chargementSpotify = true
@@ -154,32 +163,36 @@ fun EcranAcceuil(
         }
     }
 
-    val listeSoirees = remember {
-        listOf(
-            Soiree("defqon1", "Defqon.1 Weekend", "Biddinghuizen, Pays-Bas", "25-28 Juin"),
-            Soiree("thunderdome", "Thunderdome", "Jaarbeurs Utrecht", "11-12 Déc."),
-            Soiree("decibel", "Decibel Outdoor", "Beekse Bergen", "14-16 Août"),
-            Soiree("arena_toulouse", "Hard Rave @ Arena", "Toulouse, France", "Prochainement")
-        )
-    }
-
-    val soireesFiltrees = remember(query) {
-        if (query.isBlank()) listeSoirees
-        else listeSoirees.filter {
+    val festivalsDisponibles = FestivalRepository.festivals
+    val soireesFiltrees = remember(query, festivalsDisponibles.size) {
+        if (query.isBlank()) festivalsDisponibles.toList()
+        else festivalsDisponibles.filter {
             it.nom.contains(query, ignoreCase = true) || it.lieu.contains(query, ignoreCase = true)
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Titre
-        Text(
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onNaviguerCreerFestival,
+                containerColor = Color(0xFFFF6B00),
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Créer une soirée")
+            }
+        },
+        containerColor = Color.Transparent
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(paddingValues)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
             text = "⚡ AUZUDEX",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Black,
@@ -194,7 +207,6 @@ fun EcranAcceuil(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Boutons rapides du haut
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -235,12 +247,11 @@ fun EcranAcceuil(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Barre de recherche
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Chercher un DJ sur Spotify, une soirée...", color = Color(0xFF71717A)) },
+            placeholder = { Text("Chercher un DJ, une soirée...", color = Color(0xFF71717A)) },
             leadingIcon = {
                 Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFFF6B00))
             },
@@ -268,7 +279,6 @@ fun EcranAcceuil(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Onglets filtres
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -276,7 +286,7 @@ fun EcranAcceuil(
             FilterChip(
                 selected = (filtreSelectionne == "DJs"),
                 onClick = { filtreSelectionne = "DJs" },
-                label = { Text("🎧 DJs (Spotify)") },
+                label = { Text("🎧 DJs") },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = Color(0xFFFF6B00),
                     selectedLabelColor = Color.White
@@ -304,10 +314,9 @@ fun EcranAcceuil(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Résultats ou état vide
         if (query.isNotBlank() || filtreSelectionne == "Soirées") {
             Text(
-                text = if (filtreSelectionne == "DJs") "RÉSULTATS SPOTIFY EN DIRECT" else "ÉVÉNEMENTS HARD MUSIC",
+                text = if (filtreSelectionne == "DJs") "RÉSULTATS SPOTIFY EN DIRECT" else "ÉVÉNEMENTS",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.Gray,
@@ -336,7 +345,7 @@ fun EcranAcceuil(
                     } else if (artistesSpotify.isEmpty()) {
                         item {
                             Text(
-                                text = "Aucun DJ trouvé sur Spotify.",
+                                text = "Aucun DJ trouvé.",
                                 color = Color.Gray,
                                 modifier = Modifier.padding(12.dp)
                             )
@@ -363,11 +372,11 @@ fun EcranAcceuil(
                             )
                         }
                     } else {
-                        items(soireesFiltrees) { soiree ->
+                        items(soireesFiltrees, key = { it.id }) { festival ->
                             ElementResultat(
-                                titre = soiree.nom,
-                                sousTitre = "${soiree.lieu} • ${soiree.date}",
-                                onAction = { onSelectionnerFestival(soiree.id) },
+                                titre = festival.nom,
+                                sousTitre = "${festival.lieu} • ${festival.date}",
+                                onAction = { onSelectionnerFestival(festival.id) },
                                 iconeBouton = Icons.Default.Search,
                                 iconeCouleur = Color(0xFFFF6B00)
                             )
@@ -386,24 +395,17 @@ fun EcranAcceuil(
                     Text("🎧", style = MaterialTheme.typography.displayMedium)
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Tape le nom d'un DJ (ex: Angerfist, Sefa, Rooler...)",
+                        text = "Tape le nom d'un DJ ou d'un festival",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFA1A1AA)
-                    )
-                    Text(
-                        text = "pour aller le chercher en direct sur Spotify.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF71717A)
                     )
                 }
             }
         }
     }
+    }
 }
 
-// -------------------------------------------------------------------------
-// COMPOSANT ÉLÉMENT DE RÉSULTAT
-// -------------------------------------------------------------------------
 @Composable
 fun ElementResultat(
     titre: String,
@@ -450,9 +452,6 @@ fun ElementResultat(
     }
 }
 
-// -------------------------------------------------------------------------
-// 2. ÉCRAN DU POKÉDEX (AUZUDEX)
-// -------------------------------------------------------------------------
 @Composable
 fun EcranAuzudex(
     artistes: List<Artiste>,
@@ -498,7 +497,7 @@ fun EcranAuzudex(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Cherche un artiste sur l'accueil et clique sur '+' pour le capturer.",
+                        text = "Cherche un artiste sur l'accueil et clique sur '+'",
                         color = Color.Gray,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -510,7 +509,10 @@ fun EcranAuzudex(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(artistes, key = { it.id }) { artiste ->
-                    ArtisteCarte(artiste = artiste)
+                    ArtisteCarte(
+                        artiste = artiste,
+                        onSupprimer = { onSupprimerArtiste(artiste) }
+                    )
                 }
             }
         }
